@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>자유낙하 시뮬레이션</title>
+    <!-- Tailwind CSS CDN 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Inter 폰트 설정 및 기본 스타일 */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* 밝은 회색 배경 */
+        }
+        /* 시뮬레이션 영역 스타일 (스크린 높이에 맞춤) */
+        .simulation-area {
+            height: calc(100vh - 10rem); /* 화면 높이에서 컨트롤 영역을 뺀 높이 */
+            max-height: 800px;
+            min-height: 400px;
+            background-color: #e0f2f7; /* 하늘색 배경 */
+            border-bottom: 8px solid #34d399; /* 잔디색 바닥 */
+            overflow: hidden; /* 낙하 물체가 밖으로 나가지 않도록 */
+        }
+        /* 낙하 물체 스타일 */
+        #falling-object {
+            width: 40px;
+            height: 40px;
+            background-color: #f87171; /* 빨간색 공 */
+            border-radius: 50%;
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+            transition: background-color 0.2s;
+        }
+        /* 공이 땅에 닿았을 때의 색상 변화 */
+        .landed {
+            background-color: #10b981 !important; /* 초록색으로 변경 */
+        }
+        /* 슬라이더 트랙 색상 */
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            background: #3b82f6; /* 파란색 핸들 */
+            cursor: pointer;
+            border-radius: 50%;
+            box-shadow: 0 0 4px rgba(0, 0, 0, 0.3);
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            background: #3b82f6;
+            cursor: pointer;
+            border-radius: 50%;
+            box-shadow: 0 0 4px rgba(0, 0, 0, 0.3);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-4xl mx-auto bg-white rounded-xl shadow-2xl p-4 md:p-6">
+        <h1 class="text-3xl font-bold text-gray-800 mb-6 text-center">자유낙하 과학 시뮬레이션</h1>
+        <p class="text-center text-gray-600 mb-6">슬라이더를 조절하여 중력과 초기 높이에 따른 물체의 낙하를 관찰하세요.</p>
+
+        <!-- 컨트롤 패널 (상단) -->
+        <div class="flex flex-col md:flex-row gap-6 mb-6">
+            
+            <!-- 높이 조절 슬라이더 -->
+            <div class="flex-1 p-4 bg-blue-50 rounded-lg">
+                <label for="height-slider" class="block text-lg font-semibold text-blue-700 mb-2">초기 높이 (H₀): <span id="height-value" class="font-bold">100</span> m</label>
+                <input type="range" id="height-slider" min="10" max="150" value="100" class="w-full h-2 bg-blue-200 rounded-lg appearance-none cursor-pointer">
+                <p class="text-sm text-blue-500 mt-1">낙하 거리를 조절합니다. (10m ~ 150m)</p>
+            </div>
+            
+            <!-- 중력 조절 슬라이더 -->
+            <div class="flex-1 p-4 bg-red-50 rounded-lg">
+                <label for="gravity-slider" class="block text-lg font-semibold text-red-700 mb-2">중력 가속도 (g): <span id="gravity-value" class="font-bold">9.8</span> m/s²</label>
+                <input type="range" id="gravity-slider" min="1" max="20" value="9.8" step="0.1" class="w-full h-2 bg-red-200 rounded-lg appearance-none cursor-pointer">
+                <p class="text-sm text-red-500 mt-1">중력 세기를 조절합니다. (1 m/s² ~ 20 m/s²)</p>
+            </div>
+        </div>
+
+        <!-- 시뮬레이션 및 결과 표시 영역 -->
+        <div class="flex flex-col lg:flex-row gap-6">
+            
+            <!-- 시뮬레이션 영역 (왼쪽/상단) -->
+            <div class="lg:w-3/4 relative rounded-xl shadow-inner simulation-area border-4 border-gray-200">
+                <h3 class="absolute top-2 left-1/2 transform -translate-x-1/2 text-sm font-medium text-gray-700 bg-white/70 px-3 py-1 rounded-full">시뮬레이션 영역</h3>
+                <!-- 낙하 물체 -->
+                <div id="falling-object"></div>
+            </div>
+
+            <!-- 결과 표시 영역 (오른쪽/하단) -->
+            <div class="lg:w-1/4 p-4 bg-gray-100 rounded-xl shadow-md">
+                <h3 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">낙하 결과 및 상태</h3>
+                
+                <div class="space-y-3 text-sm">
+                    <p class="flex justify-between font-medium text-gray-700">
+                        <span class="text-gray-500">낙하 거리 (H₀):</span>
+                        <span id="display-initial-height" class="font-bold text-blue-600">100.00 m</span>
+                    </p>
+                    <p class="flex justify-between font-medium text-gray-700">
+                        <span class="text-gray-500">중력 가속도 (g):</span>
+                        <span id="display-gravity" class="font-bold text-red-600">9.80 m/s²</span>
+                    </p>
+                    <hr class="border-gray-300">
+                    <p class="flex justify-between font-medium text-gray-700">
+                        <span class="text-gray-500">경과 시간 (t):</span>
+                        <span id="time-elapsed" class="font-bold text-green-700">0.00 초</span>
+                    </p>
+                    <p class="flex justify-between font-medium text-gray-700">
+                        <span class="text-gray-500">현재 높이 (y):</span>
+                        <span id="current-height" class="font-bold text-purple-700">100.00 m</span>
+                    </p>
+                    <p class="flex justify-between font-medium text-gray-700">
+                        <span class="text-gray-500">순간 속도 (v):</span>
+                        <span id="current-velocity" class="font-bold text-yellow-700">0.00 m/s</span>
+                    </p>
+                </div>
+                
+                <button id="start-reset-button" class="mt-6 w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg shadow-lg transition duration-200">
+                    시뮬레이션 시작
+                </button>
+
+                <div id="status-message" class="mt-4 text-center font-semibold text-gray-600">
+                    슬라이더를 조절하고 '시작'을 누르세요.
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // DOM 요소 정의
+        const heightSlider = document.getElementById('height-slider');
+        const gravitySlider = document.getElementById('gravity-slider');
+        const heightValueSpan = document.getElementById('height-value');
+        const gravityValueSpan = document.getElementById('gravity-value');
+        const displayInitialHeight = document.getElementById('display-initial-height');
+        const displayGravity = document.getElementById('display-gravity');
+        const timeElapsedSpan = document.getElementById('time-elapsed');
+        const currentHeightSpan = document.getElementById('current-height');
+        const currentVelocitySpan = document.getElementById('current-velocity');
+        const objectDiv = document.getElementById('falling-object');
+        const simulationArea = document.querySelector('.simulation-area');
+        const startResetButton = document.getElementById('start-reset-button');
+        const statusMessage = document.getElementById('status-message');
+
+        // 물리 시뮬레이션 변수
+        let g;          // 중력 가속도 (m/s²)
+        let initialH;   // 초기 높이 (m)
+        let simulationRunning = false;
+        let startTime = 0;
+        let animationFrameId;
+
+        // 시뮬레이션 영역의 높이를 미터(m) 단위로 변환할 스케일
+        // 시뮬레이션 영역의 실제 높이(px)를 최대 높이(m)로 나누어 비율을 구함
+        let scaleFactor = 1; // 1m 당 픽셀 수 (초기화 시 계산됨)
+        
+        /**
+         * 슬라이더 값 변경 시 UI 업데이트 및 변수 설정
+         */
+        function updateValues() {
+            // 슬라이더에서 값 읽기
+            initialH = parseFloat(heightSlider.value);
+            g = parseFloat(gravitySlider.value);
+            
+            // UI에 표시
+            heightValueSpan.textContent = initialH.toFixed(1);
+            gravityValueSpan.textContent = g.toFixed(1);
+            displayInitialHeight.textContent = `${initialH.toFixed(2)} m`;
+            displayGravity.textContent = `${g.toFixed(2)} m/s²`;
+        }
+
+        /**
+         * 시뮬레이션 스케일 팩터 계산 및 물체 초기 위치 설정
+         */
+        function initializeSimulation() {
+            // 시뮬레이션 영역의 픽셀 높이를 얻음
+            const areaHeightPx = simulationArea.clientHeight - objectDiv.clientHeight; 
+            
+            // 1 미터 당 픽셀 수 계산 (최대 높이 = 시뮬레이션 영역 높이)
+            // initialH는 현재 설정된 최대 높이가 아니라, 시뮬레이션 '스케일'을 설정하는 기준값입니다. 
+            // 여기서는 슬라이더의 max 값(150m)을 전체 영역 높이로 매핑하는 것이 더 적절합니다.
+            const maxH = 150; // 높이 슬라이더의 최대값 (m)
+            scaleFactor = areaHeightPx / maxH; 
+
+            // 물체의 초기 위치는 항상 시뮬레이션 영역의 가장 위입니다.
+            // 높이 슬라이더는 시뮬레이션 '거리'를 설정하는 용도로 사용됩니다.
+            
+            // 물체 초기화
+            objectDiv.style.transform = 'translate(-50%, 0px)'; // X 중앙, Y 맨 위 (0px)
+            objectDiv.classList.remove('landed');
+            
+            // 물리 값 초기화
+            startTime = 0;
+            timeElapsedSpan.textContent = '0.00 초';
+            currentHeightSpan.textContent = `${initialH.toFixed(2)} m`;
+            currentVelocitySpan.textContent = '0.00 m/s';
+            statusMessage.textContent = '준비됨. "시작"을 누르세요.';
+            startResetButton.textContent = '시뮬레이션 시작';
+            
+            // 슬라이더 활성화
+            heightSlider.disabled = false;
+            gravitySlider.disabled = false;
+        }
+
+        /**
+         * 자유낙하 애니메이션 루프
+         * @param {number} currentTime - requestAnimationFrame이 제공하는 타임스탬프
+         */
+        function animateFall(currentTime) {
+            if (!simulationRunning) return;
+
+            if (startTime === 0) {
+                startTime = currentTime; // 첫 프레임 시간 기록
+            }
+
+            // 경과 시간 (초)
+            const elapsedTime = (currentTime - startTime) / 1000;
+            
+            // 1. 높이 계산 (y = H₀ - 0.5 * g * t²)
+            const currentH = initialH - 0.5 * g * elapsedTime * elapsedTime;
+
+            // 2. 속도 계산 (v = g * t)
+            const velocity = g * elapsedTime;
+
+            // 3. 픽셀 위치 계산
+            // 현재 높이(m)를 픽셀로 변환
+            const currentHPx = currentH * scaleFactor;
+            
+            // 시뮬레이션 영역 높이 (전체 영역 픽셀 높이 - 물체 높이)
+            const areaHeightPx = simulationArea.clientHeight - objectDiv.clientHeight;
+            
+            // 화면 상단에서부터의 픽셀 위치 (y_pos = H_max_px - h_current_px)
+            // 우리는 (H₀ - H_current)만큼 떨어졌습니다. 이 값이 움직인 거리(d).
+            const distanceFallen = initialH - currentH; // (m)
+            const distanceFallenPx = distanceFallen * scaleFactor; // (px)
+
+            // 물체가 땅에 닿았는지 확인 (떨어진 거리가 초기 높이와 같거나 크면)
+            if (distanceFallen >= initialH) {
+                // 착륙 처리
+                
+                // 최종 위치는 바닥 바로 위
+                const finalYPosPx = areaHeightPx; 
+                objectDiv.style.transform = `translate(-50%, ${finalYPosPx}px)`;
+                objectDiv.classList.add('landed');
+                
+                // 최종 시간 (T = sqrt(2*H₀/g))
+                const totalTime = Math.sqrt(2 * initialH / g);
+                const finalVelocity = g * totalTime;
+
+                // 결과 업데이트
+                timeElapsedSpan.textContent = `${totalTime.toFixed(2)} 초`;
+                currentHeightSpan.textContent = '0.00 m (착륙)';
+                currentVelocitySpan.textContent = `${finalVelocity.toFixed(2)} m/s`;
+                
+                // 애니메이션 종료
+                cancelAnimationFrame(animationFrameId);
+                simulationRunning = false;
+                startResetButton.textContent = '재설정';
+                statusMessage.textContent = '착륙 완료!';
+                heightSlider.disabled = false;
+                gravitySlider.disabled = false;
+                
+                return; // 루프 종료
+            }
+
+            // 4. 물체 위치 업데이트 (CSS)
+            objectDiv.style.transform = `translate(-50%, ${distanceFallenPx}px)`;
+
+            // 5. 결과 값 업데이트 (UI)
+            timeElapsedSpan.textContent = `${elapsedTime.toFixed(2)} 초`;
+            currentHeightSpan.textContent = `${currentH.toFixed(2)} m`;
+            currentVelocitySpan.textContent = `${velocity.toFixed(2)} m/s`;
+
+            // 다음 프레임 요청
+            animationFrameId = requestAnimationFrame(animateFall);
+        }
+
+        /**
+         * 시작/재설정 버튼 클릭 핸들러
+         */
+        function handleStartReset() {
+            if (simulationRunning) {
+                // 시뮬레이션이 실행 중이면 -> 중단 및 재설정
+                cancelAnimationFrame(animationFrameId);
+                simulationRunning = false;
+                initializeSimulation();
+                startResetButton.textContent = '시뮬레이션 시작';
+            } else {
+                // 시뮬레이션이 멈춰있으면 -> 시작
+                updateValues(); // 최종 값 적용
+                
+                // 슬라이더 비활성화 (시뮬레이션 중 값 변경 방지)
+                heightSlider.disabled = true;
+                gravitySlider.disabled = true;
+                
+                simulationRunning = true;
+                startTime = 0; // 시작 시간 재설정
+                startResetButton.textContent = '재설정';
+                statusMessage.textContent = '낙하 진행 중...';
+                
+                // 애니메이션 시작
+                animationFrameId = requestAnimationFrame(animateFall);
+            }
+        }
+
+        // --- 이벤트 리스너 등록 ---
+        
+        // 슬라이더 값이 변경될 때마다 디스플레이 값 업데이트
+        heightSlider.addEventListener('input', updateValues);
+        gravitySlider.addEventListener('input', updateValues);
+        
+        // 시작/재설정 버튼 이벤트
+        startResetButton.addEventListener('click', handleStartReset);
+
+        // 창 크기가 변경될 때마다 시뮬레이션 재초기화 (스케일 재계산)
+        window.addEventListener('resize', initializeSimulation);
+
+        // 초기 로드 시 값 설정 및 시뮬레이션 초기화
+        window.onload = () => {
+            updateValues();
+            initializeSimulation();
+        };
+
+    </script>
+</body>
+</html>
